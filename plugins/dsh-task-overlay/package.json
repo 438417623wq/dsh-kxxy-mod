@@ -1,17 +1,20 @@
 {
   "name": "dsh-task-overlay",
-  "version": "0.4.0",
+  "version": "0.4.1",
+  "icon": "./icon.svg",
   "private": true,
   "description": "本机 DSH 对话小窗：在其他应用上阅读当前会话并继续追问；兼容 v1 任务卡。",
   "license": "MIT",
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
+    "./icon": "./icon.svg",
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
     "./package.json": "./package.json"
   },
   "files": [
+    "icon.svg",
     "lib",
     "mini/index.html",
     "cordis.patch.yml",

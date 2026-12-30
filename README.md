@@ -4,8 +4,8 @@
 
 | 插件 | 下载 | 使用范围 |
 | --- | --- | --- |
-| [Kxxy 移动端布局](plugins/dsh-kxxy-mobile) | [1.0.0](dist/dsh-kxxy-mobile-1.0.0.tgz) | DSH Web，窄屏阅读、触控交互和软键盘适配 |
-| [任务小窗](plugins/dsh-task-overlay) | [0.4.0](dist/dsh-task-overlay-0.4.0.tgz) | 需要支持 overlay.v2 的 Android Kxxy 宿主 |
+| <img src="plugins/dsh-kxxy-mobile/icon.svg" width="32" alt=""> [Kxxy 移动端对话](plugins/dsh-kxxy-mobile) | [1.1.0](dist/dsh-kxxy-mobile-1.1.0.tgz) | DSH Web，对话标题、文件入口、代码表格和输入工具栏适配 |
+| <img src="plugins/dsh-task-overlay/icon.svg" width="32" alt=""> [任务小窗](plugins/dsh-task-overlay) | [0.4.1](dist/dsh-task-overlay-0.4.1.tgz) | 需要支持 overlay.v2 的 Android Kxxy 宿主 |
 
 ## 安装
 

@@ -1,12 +1,13 @@
 {
   "name": "dsh-kxxy-mobile",
-  "version": "1.0.0",
-  "description": "Kxxy 移动端布局 · 窄屏阅读、触控导航与软键盘适配",
+  "version": "1.1.0",
+  "icon": "./icon.svg",
+  "description": "Kxxy 移动端对话 · 消息阅读、文件、工具审批与输入栏适配",
   "license": "MIT",
   "type": "module",
   "main": "./lib/index.js",
-  "exports": { ".": "./lib/index.js", "./client": "./lib/client.js", "./package.json": "./package.json" },
-  "files": ["lib", "cordis.patch.yml", "README.md"],
+  "exports": { ".": "./lib/index.js", "./client": "./lib/client.js", "./package.json": "./package.json", "./icon": "./icon.svg" },
+  "files": ["lib", "cordis.patch.yml", "README.md", "icon.svg"],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-layout"] }
