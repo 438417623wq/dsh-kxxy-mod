@@ -1,6 +1,6 @@
 {
   "name": "dsh-kxxy-mobile",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "icon": "./icon.svg",
   "description": "Kxxy 移动端对话 · 消息阅读、文件、工具审批与输入栏适配",
   "license": "MIT",

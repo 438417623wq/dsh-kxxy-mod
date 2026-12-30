@@ -4,7 +4,7 @@
 
 | 插件 | 下载 | 使用范围 |
 | --- | --- | --- |
-| <img src="plugins/dsh-kxxy-mobile/icon.svg" width="32" alt=""> [Kxxy 移动端对话](plugins/dsh-kxxy-mobile) | [1.1.0](dist/dsh-kxxy-mobile-1.1.0.tgz) | DSH Web，对话标题、文件入口、代码表格和输入工具栏适配 |
+| <img src="plugins/dsh-kxxy-mobile/icon.svg" width="32" alt=""> [Kxxy 移动端对话](plugins/dsh-kxxy-mobile) | [1.1.1](dist/dsh-kxxy-mobile-1.1.1.tgz) | DSH Web，修复旧版 WebView 的模型与模式菜单定位，适配设置、插件页和对话输入栏 |
 | <img src="plugins/dsh-task-overlay/icon.svg" width="32" alt=""> [任务小窗](plugins/dsh-task-overlay) | [0.4.1](dist/dsh-task-overlay-0.4.1.tgz) | 需要支持 overlay.v2 的 Android Kxxy 宿主 |
 
 ## 安装

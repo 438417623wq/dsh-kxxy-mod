@@ -32,8 +32,7 @@ window.__ModuleLoader__.load({
   }
   html[data-kx-mobile] [data-sidebar-drawer] > [class*="_centerCol"],
   html[data-kx-mobile] [data-global-panel],
-  html[data-kx-mobile] [data-conversation-content],
-  html[data-kx-mobile] [data-plugin-body] {
+  html[data-kx-mobile] [data-conversation-content] {
     min-width: 0;
     max-width: 100%;
   }
@@ -243,21 +242,63 @@ window.__ModuleLoader__.load({
   html[data-kx-mobile] [data-composer-stat] { min-width: 0; font-size: 12px }
   html[data-kx-mobile] [data-composer-stat] button { min-height: 28px }
   html[data-kx-mobile] [data-model-menu] {
-    max-width: calc(100vw - 16px); max-height: calc(var(--km-height, 100vh) - 24px); overflow-y: auto;
+    max-width: calc(100vw - 16px); max-height: min(360px, calc(var(--km-height, 100vh) - 24px));
+  }
+  html[data-kx-mobile] [data-model-menu] [class~="scrollable"] {
+    min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  }
+  html[data-kx-mobile] [data-model-menu] button[class*="_modelOption"] {
+    min-height: 42px; touch-action: manipulation;
+  }
+  html[data-kx-mobile] [data-model-menu] input { font-size: 16px }
+  html[data-kx-mobile] [data-km-popup] {
+    position: fixed !important;
+    position-area: none !important; position-anchor: auto !important; position-try-fallbacks: none !important;
+    margin: 0 !important; inset: var(--km-y, 0px) auto auto var(--km-x, 0px) !important;
+    box-sizing: border-box;
+    min-width: min(var(--km-min, 144px), var(--km-w)) !important;
+    max-width: min(360px, var(--km-w)) !important;
+    max-height: var(--km-h) !important; min-height: 0;
+  }
+  html[data-kx-mobile] [data-km-popup] > [class$="_viewport"] {
+    min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   }
   html[data-kx-mobile] [data-composer-card] button[class*="_primary"] { flex: none; min-width: 40px; min-height: 40px }
   html[data-kx-mobile] [data-plugin-header-part="title"],
   html[data-kx-mobile] [data-plugin-row] { min-width: 0; overflow-wrap: anywhere }
   html[data-kx-mobile] [data-plugin-toolbar] button { min-height: 36px; min-width: 36px }
-  html[data-kx-mobile] [role="dialog"]:not([data-shortcut-modal="sidebar"]) {
+  /* The workspace already spans both page gutters. cqw is unavailable in WebView 104. */
+  html[data-kx-mobile] [data-plugin-panel] > [data-plugin-body] {
+    min-width: 0; max-width: none; width: calc(100% + 2 * var(--plugin-page-inset));
+  }
+  html[data-kx-mobile] [data-plugin-body] > [data-plugin-bar][class*="_pageBarWorkspace"],
+  html[data-kx-mobile] [data-plugin-body] > [class*="_myWorkspace"] {
+    box-sizing: border-box; width: 100%; max-width: 100%; margin-inline: 0;
+  }
+  html[data-kx-mobile] [role="dialog"]:not([data-shortcut-modal]) {
     max-width: calc(100vw - 2 * var(--km-pad));
     max-height: calc(var(--km-height,100vh) - 2 * var(--km-pad));
     box-sizing: border-box;
+  }
+  html[data-kx-mobile] [data-shortcut-modal="settings"] {
+    position: fixed; inset: 0; margin: auto;
+    width: min(824px, 100%); height: min(800px, var(--km-height, 100vh));
+    max-width: 100%; max-height: var(--km-height, 100vh);
+    box-sizing: border-box;
+  }
+  html[data-kx-mobile] [data-shortcut-modal="settings"] button[class$="_close"] {
+    min-width: 38px; min-height: 38px; touch-action: manipulation;
   }
   html[data-kx-mobile] [role="dialog"] :is(input:not([type=checkbox]):not([type=radio]),textarea),
   html[data-kx-mobile] [data-plugin-panel] input { font-size: 16px }
   html[data-kx-mobile] [role="menu"] { max-width: calc(100vw - 18px); overflow-wrap: anywhere }
   html[data-kx-mobile] [role="menuitem"] { min-height: 41px; touch-action: manipulation }
+}
+@media (max-width: 599px) {
+  html[data-kx-mobile] [data-plugin-toolbar] [class*="_toolbarLabel"] { display: none }
+  html[data-kx-mobile] [data-plugin-toolbar] :is([class$="_addPrimary"],[class$="_addButton"]) {
+    width: 36px; padding-inline: 0;
+  }
 }
 @media (max-width: 540px) {
   /* The preset in the header is a read-only label. Keep job and agent buttons. */
@@ -282,6 +323,109 @@ html[data-kx-mobile][data-kx-short] [data-composer-seat] [class$="_heroWorkspace
         const prefs = JSON.parse(localStorage.getItem(KEY))
         return { size: sizes.includes(prefs?.size) ? prefs.size : '16', swipe: prefs?.swipe === true }
       } catch { return { size: '16', swipe: false } }
+    }
+
+    // DSH portals keep their own controls, focus, scrolling and dismissal.
+    // React writes the matching anchor names to element.style even when
+    // the browser cannot lay out CSS anchors (Android WebView 104).
+    function followMenus(screen, viewport) {
+      const selector = '[data-model-menu], [data-menu-material][data-anchor-side]:not([data-context-menu])'
+      const active = new Map()
+      let frame = 0
+      const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi))
+      function triggerFor(menu) {
+        const model = menu.hasAttribute('data-model-menu')
+        const name = menu.style.positionAnchor
+        // Permission and account buttons do not always have aria-expanded.
+        const triggers = model ? 'button[aria-expanded="true"][aria-controls]' : 'button'
+        for (const button of document.querySelectorAll(triggers)) {
+          if (model) {
+            if (menu.id && button.getAttribute('aria-controls') === menu.id) return button
+          } else if (name && (button.parentElement?.style.anchorName === name || button.style.anchorName === name)) {
+            return button
+          }
+        }
+        return null
+      }
+      function clear(menu) {
+        delete menu.dataset.kmPopup
+        for (const key of ['x','y','h','w','min']) menu.style.removeProperty('--km-' + key)
+        active.delete(menu)
+      }
+      function position(menu, button) {
+        const r = button.getBoundingClientRect()
+        const model = menu.hasAttribute('data-model-menu')
+        const gap = model ? 8 : 4
+        const x = viewport?.offsetLeft || 0, y = viewport?.offsetTop || 0
+        const w = viewport?.width || innerWidth, h = viewport?.height || innerHeight
+        const left = x + 10, right = x + w - 10
+        const top = y + 10, bottom = y + h - 10
+        const above = r.top - gap - top, below = bottom - r.bottom - gap
+        const px = (key, n) => {
+          const value = Math.round(n) + 'px'
+          if (menu.style.getPropertyValue(key) !== value) menu.style.setProperty(key, value)
+        }
+        if (!menu.hasAttribute('data-km-popup')) menu.dataset.kmPopup = ''
+        px('--km-w', right - left)
+        px('--km-min', model ? 240 : menu.hasAttribute('data-match-anchor-width') ? r.width : 144)
+        // Prefer the requested side. If neither fits, keep a usable scroll
+        // region even when the keyboard covers most of the window.
+        const room = Math.max(above, below)
+        const limit = Math.min(model ? 360 : h, bottom - top, Math.max(152, room))
+        px('--km-h', Math.max(1, Math.floor(limit)))
+        const width = menu.offsetWidth, height = menu.offsetHeight
+        const up = model || menu.dataset.anchorSide === 'top'
+        const useTop = up ? above >= height || above >= below : below < height && above > below
+        const alignEnd = model || menu.dataset.anchorAlign === 'end'
+        px('--km-x', clamp(alignEnd ? r.right - width : r.left, left, right - width))
+        px('--km-y', clamp(useTop ? r.top - gap - height : r.bottom + gap, top, bottom - height))
+      }
+      // Only track geometry while a portal is open. The trigger can move
+      // without resizing during drawer transitions and composer reflow.
+      function update() {
+        frame = 0
+        for (const [menu, button] of active) {
+          if (!screen.matches || !menu.isConnected || !button.isConnected) clear(menu)
+          else position(menu, button)
+        }
+        if (active.size) frame = requestAnimationFrame(update)
+      }
+      function attach(menu) {
+        if (active.has(menu)) return
+        const button = triggerFor(menu)
+        if (!button) return
+        active.set(menu, button)
+        if (!frame) frame = requestAnimationFrame(update)
+      }
+      function scan() {
+        if (screen.matches) document.querySelectorAll(selector).forEach(attach)
+        else {
+          for (const menu of active.keys()) clear(menu)
+          if (frame) cancelAnimationFrame(frame)
+          frame = 0
+        }
+      }
+      // DSH mounts Menu directly under body and ModelSelect inside a new
+      // DocumentPortal. Never traverse message or code nodes during streaming.
+      const observer = new MutationObserver(records => {
+        if (!screen.matches) return
+        for (const record of records) {
+          for (const el of record.addedNodes) {
+            if (el.nodeType !== 1) continue
+            if (el.matches(selector)) attach(el)
+            else if (el.hasAttribute('data-document-portal')) el.querySelectorAll(selector).forEach(attach)
+          }
+        }
+      })
+      observer.observe(document.body, { childList: true })
+      screen.addListener(scan)
+      scan()
+      return () => {
+        observer.disconnect()
+        screen.removeListener(scan)
+        if (frame) cancelAnimationFrame(frame)
+        for (const menu of active.keys()) clear(menu)
+      }
     }
 
     function apply(ctx) {
@@ -313,6 +457,7 @@ html[data-kx-mobile][data-kx-short] [data-composer-seat] [class$="_heroWorkspace
         document.head.appendChild(sheet)
         const screen = window.matchMedia(query)
         const viewport = window.visualViewport
+        const stopMenus = followMenus(screen, viewport)
         let pending = 0, origin = null
         function update() {
           pending = 0
@@ -363,6 +508,7 @@ html[data-kx-mobile][data-kx-short] [data-composer-seat] [class$="_heroWorkspace
         screen.addListener(schedule)
         update()
         return () => {
+          stopMenus()
           for (const [target,event,handler] of listeners) target?.removeEventListener(event,handler)
           screen.removeListener(schedule)
           if (pending) cancelAnimationFrame(pending)

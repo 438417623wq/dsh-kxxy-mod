@@ -8,7 +8,20 @@ const source=(name,path)=>readFileSync(new URL('../plugins/'+name+'/'+path,impor
 const mobile='dsh-kxxy-mobile', overlay='dsh-task-overlay'
 function fixture(name, origin, agent) {
   const window=new EventTarget(), document=new EventTarget(), media=new EventTarget()
-  const values=new Map(), prefs=new Map(), cleanup=[]
+  const values=new Map(), prefs=new Map(), cleanup=[], portals=[], buttons=[]
+  const frames=new Map()
+  let observer, frameId=0
+  class MutationObserver {
+    constructor(cb){observer=cb}
+    observe(target,options){
+      assert.equal(target,document.body)
+      assert.equal(options.childList,true)
+      assert.ok(!options.subtree, 'avoid observing every message while streaming')
+    }
+    disconnect(){observer=null}
+  }
+  document.body={}
+  document.querySelectorAll=sel=>sel.startsWith('button')?buttons:portals
   const root={style:{setProperty:(k,v)=>values.set(k,v),removeProperty:k=>values.delete(k)},dataset:{}}
   document.documentElement=root
   document.head={appendChild:el=>{document.sheet=el}}
@@ -27,12 +40,38 @@ function fixture(name, origin, agent) {
     assert.equal(spec.id,name)
     client=spec.factory(()=>({createElement:(tag,props,...children)=>({tag,props,children})}))
   }}
-  vm.runInNewContext(source(name,'lib/client.js'),{window,document,localStorage,Event,clearTimeout,innerHeight:780,
-    requestAnimationFrame:fn=>{fn();return 0},cancelAnimationFrame(){},getComputedStyle:el=>el.style})
+  vm.runInNewContext(source(name,'lib/client.js'),{window,document,localStorage,Event,clearTimeout,innerHeight:780,innerWidth:412,MutationObserver,
+    requestAnimationFrame:fn=>{frames.set(++frameId,fn);return frameId},cancelAnimationFrame:id=>frames.delete(id),getComputedStyle:el=>el.style})
+  const tick=()=>{const batch=[...frames.values()];frames.clear();batch.forEach(fn=>fn())}
   client.apply(ctx)
+  for(const [target,event] of [[document,'focusin'],[document,'focusout'],[media,'change'],[window.visualViewport,'resize']])target.addEventListener(event,tick)
   return {root,document,values,prefs,media,slot,viewport:window.visualViewport,
+    tick,frames,buttons,add(menu,node=menu){portals.push(menu);observer([{addedNodes:[node]}]);tick()},
     get swipes(){return swipes},dispose:()=>cleanup.reverse().forEach(f=>f?.())}
 }
+test('WebView 104 菜单匹配触发器，随可见区域翻转并清理',()=>{
+  for(const model of [true,false]){
+    const f=fixture(mobile), styles=new Map()
+    Object.assign(f.viewport,{height:848,width:412})
+    const trigger={isConnected:true,style:{},parentElement:{style:{anchorName:'--seat'}},
+      getAttribute:()=>model?'m':null,getBoundingClientRect:()=>({left:141,right:247,top:379,bottom:407,width:106})}
+    f.buttons.push(trigger)
+    const menu={nodeType:1,id:'m',isConnected:true,matches:()=>true,offsetWidth:model?240:324,offsetHeight:model?90:338,
+      dataset:{anchorSide:'bottom'},hasAttribute:key=>key==='data-model-menu'?model:'kmPopup' in menu.dataset,
+      style:{positionAnchor:'--seat',getPropertyValue:k=>styles.get(k),setProperty:(k,v)=>styles.set(k,v),removeProperty:k=>styles.delete(k)}}
+    f.add(menu,model?{nodeType:1,matches:()=>false,hasAttribute:k=>k==='data-document-portal',querySelectorAll:()=>[menu]}:menu)
+    assert.equal(styles.get('--km-x'),model?'10px':'78px')
+    assert.equal(styles.get('--km-y'),model?'281px':'411px')
+    Object.assign(f.viewport,{height:520,offsetTop:20})
+    f.tick()
+    assert.equal(styles.get('--km-y'),model?'281px':'37px')
+    if(model){menu.isConnected=false;f.tick()}else{f.media.matches=false;f.media.dispatchEvent(new Event('change'))}
+    assert.equal(styles.size,0)
+    assert.equal(f.frames.size,0)
+    f.dispose()
+    assert.equal(f.frames.size,0)
+  }
+})
 test('两个入口、安装声明、离线小窗摘要一致',()=>{
   for(const plugin of [mobile,overlay]){
     const pkg=JSON.parse(source(plugin,'package.json'))
