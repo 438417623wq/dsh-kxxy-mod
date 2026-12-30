@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>DSH · 当前对话</title>
+<style>
+:root{color-scheme:light dark;--paper:#f7faff;--ink:#0c1524;--muted:#526582;--user:#e4efff;--accent:#2f6bff;--accent2:#14b8d4;--button:#fff;--line:#dce5f4;--field:#eef3fb;--confirm:#fffbeb;--rim:#fcd34d}
+@media(prefers-color-scheme:dark){:root{--paper:#0b1220;--ink:#f0f5ff;--muted:#9fb0ca;--user:#182b4d;--accent:#4b83ff;--accent2:#22c7e5;--button:#fff;--line:#223452;--field:#131f35;--confirm:#2d2412;--rim:#8a6a23}}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:14px/1.55 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}body{display:flex;flex-direction:column}button,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{opacity:.5}button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#viewport{flex:1;min-height:0;position:relative}#scroll{height:100%;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;padding:10px 12px;scrollbar-width:thin}.message{margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere}.user{padding:8px 11px;background:var(--user);border-radius:14px 14px 4px 14px;width:fit-content;max-width:90%;margin-left:auto}.assistant:before{content:'DSH';display:block;color:var(--accent);font:700 10.5px/1.5 monospace;margin:0 0 2px;letter-spacing:.04em}.message:last-child{margin-bottom:0}.muted,#notice{color:var(--muted);font-size:12px}.empty{margin:0}#latest{position:absolute;right:9px;bottom:6px;border:1px solid var(--line);border-radius:999px;background:var(--field);font-size:12px;padding:4px 11px;font-weight:600}#approval{margin:8px 0 0;background:var(--confirm);border:1px solid var(--rim);border-radius:12px;padding:9px 10px}#reason{white-space:pre-wrap;overflow-wrap:anywhere;margin:3px 0 6px;font-size:13px}.choices{display:flex;gap:6px;flex-wrap:wrap}.choices button,#stop{border:1px solid var(--line);border-radius:9px;background:var(--paper);padding:5px 10px;font-size:12px;font-weight:600}.choices button:first-child,#send{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--button);border-color:transparent}#composer{flex:none;border-top:1px solid var(--line);padding:7px 8px;background:var(--paper)}#meta,.entry{display:flex;align-items:center;gap:6px}#meta{justify-content:space-between;margin:0 1px 4px;min-height:18px}#notice{margin:0;line-height:1.3}#stop{flex:none;padding:2px 7px}.entry{border:1px solid var(--line);padding:3px 4px;border-radius:12px;background:var(--field)}.entry:focus-within{border-color:var(--accent)}textarea{margin:0;resize:none;min-width:0;flex:1;border:0;padding:4px 6px;height:32px;line-height:24px;font-size:16px;background:transparent;outline:none!important}#send{border:0;border-radius:9px;min-width:46px;min-height:34px;padding:3px 9px;font-size:13px;font-weight:700}
+
+/* Compact touch targets keep long confirmations usable above the keyboard. */
+:root{--accent:#255dd1;--accent2:#1764b4}
+@media(prefers-color-scheme:dark){:root{--accent:#4281e0;--accent2:#255db2}.assistant:before{color:#96c5ff}}
+#viewport{min-width:0}#scroll{padding:12px 13px 15px;scroll-padding-bottom:12px}
+.message{line-height:1.65;word-break:normal}.assistant:before{font:600 11px/1.5 system-ui;margin-bottom:4px}
+#latest,.choices button,#send,#stop{min-height:36px;touch-action:manipulation}
+.choices button{overflow-wrap:anywhere;max-width:100%;white-space:normal;flex:1 1 auto}
+#composer{padding-bottom:max(7px,env(safe-area-inset-bottom));max-height:55%;overflow:auto}
+.entry{border-radius:16px}#notice{overflow-wrap:anywhere}#draft{min-width:0;font-size:15px}
+@media(max-height:280px){#meta{margin-bottom:2px}#stop,#send{min-height:32px}#composer{padding:4px 6px}}
+</style></head><body>
+<div id="viewport"><div id="scroll" tabindex="0" aria-label="对话记录"><p id="empty" class="empty muted">正在读取当前对话…</p><div id="history"></div><section id="approval" hidden><b id="subject"></b><p id="reason"></p><div id="choices" class="choices"></div></section></div><button id="latest" hidden>↓ 最新消息</button></div>
+<div id="composer"><div id="meta" hidden><p id="notice" role="status"></p><button id="stop" hidden>停止本轮</button></div><div class="entry"><textarea id="draft" rows="1" maxlength="2000" readonly placeholder="接着说…" aria-label="在当前对话中追问" disabled></textarea><button id="send" disabled>发送</button></div></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const scrollBox = $('scroll'), draft = $('draft');
+let current, awaiting, ackText = '', actionTicket, actionStamp = '', retryTimer;
+let pinned = true, nodes = new Map();
+function post(type, options = {}) {
+  if (!current || typeof window.DshMini?.postMessage !== 'function') return false;
+  try {
+    window.DshMini.postMessage(JSON.stringify({type, instance: current.instance, bindingId: current.bindingId, sessionId: current.sessionId, ...options}));
+    return true;
+  } catch { return false; }
+}
+function newId() {
+  const data = new Uint8Array(16); crypto.getRandomValues(data); data[6] = data[6] & 15 | 64; data[8] = data[8] & 63 | 128;
+  const hex = Array.from(data, b => b.toString(16).padStart(2,'0')).join('');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+function bottom(){pinned=true;scrollBox.scrollTop=scrollBox.scrollHeight;$('latest').hidden=true;}
+scrollBox.addEventListener('scroll',()=>{pinned=scrollBox.scrollHeight-scrollBox.clientHeight-scrollBox.scrollTop<16;if(pinned)$('latest').hidden=true;});
+$('latest').onclick=bottom;
+function status(){
+  const state=current?.status;
+  const line=awaiting?(awaiting.timedOut?'未收到回执，请先核对主对话。':'正在提交…'):(ackText||(state==='running'?'DSH 正在回复':state==='waiting'?'需要你确认':''));
+  $('notice').textContent=line;$('meta').hidden=!line&&$('stop').hidden;
+  $('send').textContent=awaiting?'待回执':(state==='running'||state==='waiting'?'排队':'发送');
+  $('send').disabled=!current||!draft.value.trim()||!!awaiting;
+}
+function messageRows(rows){
+  const host=$('history'), kept=new Set(); let cursor=host.firstChild, changed=false;
+  for(const row of rows){if(!row||typeof row.id!=='string'||typeof row.text!=='string'||!['user','assistant'].includes(row.role)||kept.has(row.id))continue;
+    kept.add(row.id);let p=nodes.get(row.id);
+    if(!p){p=document.createElement('p');nodes.set(row.id,p);}
+    if(p.className!=='message '+row.role){p.className='message '+row.role;p.setAttribute('aria-label',row.role==='user'?'你的消息':'DSH 回复');}
+    if(p.textContent!==row.text){p.textContent=row.text;changed=true;}
+    if(p!==cursor){host.insertBefore(p,cursor);changed=true;}cursor=p.nextSibling;
+  }
+  for(const [id,p] of nodes){if(!kept.has(id)){p.remove();nodes.delete(id);changed=true;}}
+  $('empty').hidden=!!kept.size;$('empty').textContent='此会话暂无可显示的文字消息。';return changed;
+}
+function act(id){if(!current||current.cardId===actionTicket)return;const cardId=current.cardId;
+  if(post('action',{actionId:id,cardId})){actionTicket=cardId;ackText='已提交操作，等待状态更新';actions();status();}}
+function actions(){const c=current, list=Array.isArray(c.actions)?c.actions:[],waiting=c.status==='waiting'&&c.attention;
+  const stamp=JSON.stringify([c.cardId,list,c.attention,c.status,actionTicket]);if(stamp===actionStamp)return false;actionStamp=stamp;
+  $('approval').hidden=!waiting;$('subject').textContent=waiting?String(c.attention.title||'需要你确认'):'';$('reason').textContent=waiting?String(c.attention.detail||''):'';
+  const slot=$('choices');slot.textContent='';for(const a of list){if(!waiting||!/^answer-[012]$/.test(a.id))continue;const b=document.createElement('button');b.textContent=a.label;b.disabled=c.cardId===actionTicket;b.onclick=()=>act(a.id);slot.appendChild(b);}
+  $('stop').hidden=!list.some(a=>a.id==='stop-turn');$('stop').disabled=c.cardId===actionTicket;return true;
+}
+$('stop').onclick=()=>act('stop-turn');
+window.renderConversation=function(c){
+  if(!c||c.version!==2||typeof c.sessionId!=='string'||typeof c.bindingId!=='string'||!Array.isArray(c.messages))return;
+  const fresh=!current||current.instance!==c.instance||current.bindingId!==c.bindingId||current.sessionId!==c.sessionId;
+  if(fresh){draft.value='';awaiting=null;clearTimeout(retryTimer);ackText='';actionStamp='';actionTicket=null;pinned=true;}
+  else if(current.cardId!==c.cardId&&actionTicket){actionTicket=null;ackText='';}
+  current=c;draft.disabled=false;const receipt=c.receipt;
+  if(awaiting&&receipt?.requestId===awaiting.id&&['accepted','queued','failed'].includes(receipt.status)){
+    if(receipt.status!=='failed'&&draft.value===awaiting.original){draft.value='';}
+    ackText=receipt.status==='failed'?(receipt.detail||'发送失败，草稿已保留。'):receipt.status==='queued'?'已排队，等待本会话处理。':'本会话已受理。';
+    awaiting=null;clearTimeout(retryTimer);
+  }
+  const updated=messageRows(c.messages),buttonsChanged=actions();status();
+  if(fresh||pinned)bottom();else if(updated||buttonsChanged)$('latest').hidden=false;
+};
+function submit(){
+  const text=draft.value;if(!text.trim()||!current||awaiting||text.length>2000)return;
+  const id=newId();if(!post('send',{requestId:id,text})){ackText='未连接到宿主，未发送。';status();return;}
+  awaiting={id,original:draft.value};ackText='';status();
+  retryTimer=setTimeout(()=>{if(awaiting?.id===id){awaiting.timedOut=true;status();}},12000);
+}
+$('send').onclick=submit;
+window.renderDraft=function(text){if(!current||typeof text!=='string')return;const value=text.slice(0,2000);if(draft.value!==value){draft.value=value;ackText='';}status();};
+draft.addEventListener('click',()=>post('edit'));
+draft.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();post('edit');}});
+</script></body></html>
